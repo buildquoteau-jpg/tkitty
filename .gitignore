@@ -23,6 +23,9 @@ dist/
 *.tsbuildinfo
 next-env.d.ts
 
+# Bank statements — never commit personal financial files
+Statements/
+
 # OS
 .DS_Store
 Thumbs.db
