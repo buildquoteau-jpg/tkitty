@@ -25,6 +25,8 @@ next-env.d.ts
 
 # Bank statements — never commit personal financial files
 Statements/
+*.xlsx
+*.xls
 
 # OS
 .DS_Store
