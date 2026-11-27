@@ -10,8 +10,29 @@ export async function GET(req: NextRequest, { params }: Params) {
   const userId = user.id
 
   const supabase = createServiceClient()
+
+  const { data: membership } = await supabase
+    .from('group_members')
+    .select('id')
+    .eq('group_id', params.groupId)
+    .eq('user_id', userId)
+    .single()
+
+  if (!membership) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+
   const itineraryId = req.nextUrl.searchParams.get('itineraryId')
   if (!itineraryId) return NextResponse.json({ votes: [] })
+
+  // Verify the itinerary belongs to this group's folder
+  const { data: validItinerary } = await supabase
+    .from('itineraries')
+    .select('id, destination_folders!inner(group_id)')
+    .eq('id', itineraryId)
+    .eq('folder_id', params.folderId)
+    .eq('destination_folders.group_id', params.groupId)
+    .maybeSingle()
+
+  if (!validItinerary) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
   const { data: votes } = await supabase
     .from('itinerary_votes')
@@ -40,9 +61,24 @@ export async function POST(req: NextRequest, { params }: Params) {
   if (!member) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
   const { itineraryId, itemId, voteType } = await req.json()
+  if (!itineraryId || !itemId) {
+    return NextResponse.json({ error: 'itineraryId and itemId required' }, { status: 400 })
+  }
+  if (voteType !== null && voteType !== 'love' && voteType !== 'not_for_me') {
+    return NextResponse.json({ error: 'Invalid voteType' }, { status: 400 })
+  }
+
+  const { data: validItinerary } = await supabase
+    .from('itineraries')
+    .select('id, destination_folders!inner(group_id)')
+    .eq('id', itineraryId)
+    .eq('folder_id', params.folderId)
+    .eq('destination_folders.group_id', params.groupId)
+    .maybeSingle()
+
+  if (!validItinerary) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
   if (voteType === null) {
-    // Remove vote
     await supabase
       .from('itinerary_votes')
       .delete()
@@ -52,7 +88,6 @@ export async function POST(req: NextRequest, { params }: Params) {
     return NextResponse.json({ ok: true })
   }
 
-  // Upsert vote
   const { error } = await supabase.from('itinerary_votes').upsert(
     {
       itinerary_id: itineraryId,

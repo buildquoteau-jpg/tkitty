@@ -20,6 +20,15 @@ export async function GET(_req: NextRequest, { params }: Params) {
 
   if (!membership) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
+  const { data: folderExists } = await supabase
+    .from('destination_folders')
+    .select('id')
+    .eq('id', params.folderId)
+    .eq('group_id', params.groupId)
+    .maybeSingle()
+
+  if (!folderExists) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+
   const { data: itineraries } = await supabase
     .from('itineraries')
     .select('*')
@@ -45,6 +54,15 @@ export async function POST(req: NextRequest, { params }: Params) {
     .single()
 
   if (!membership) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+
+  const { data: folderExists } = await supabase
+    .from('destination_folders')
+    .select('id')
+    .eq('id', params.folderId)
+    .eq('group_id', params.groupId)
+    .maybeSingle()
+
+  if (!folderExists) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
   const { content, prompt } = await req.json()
   if (!content) return NextResponse.json({ error: 'Content required' }, { status: 400 })

@@ -73,8 +73,21 @@ export async function DELETE(req: NextRequest, { params }: Params) {
   const { data: { user } } = await authClient.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorised' }, { status: 401 })
 
-  const { inviteId } = await req.json()
   const db = createServiceClient()
+
+  const { data: membership } = await db
+    .from('group_members')
+    .select('role')
+    .eq('group_id', params.groupId)
+    .eq('user_id', user.id)
+    .single()
+
+  if (!membership || membership.role !== 'admin') {
+    return NextResponse.json({ error: 'Only admins can revoke invite links' }, { status: 403 })
+  }
+
+  const { inviteId } = await req.json()
+  if (!inviteId) return NextResponse.json({ error: 'inviteId required' }, { status: 400 })
 
   await db
     .from('group_invites')

@@ -1,4 +1,5 @@
-import { createServerClient } from '@supabase/ssr'
+import { createServerClient, type CookieOptions } from '@supabase/ssr'
+import { createClient as createSupabaseClient } from '@supabase/supabase-js'
 import { cookies } from 'next/headers'
 
 export function createClient() {
@@ -8,12 +9,17 @@ export function createClient() {
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
       cookies: {
-        get: (name) => cookieStore.get(name)?.value,
-        set: (name, value, options) => {
-          try { cookieStore.set({ name, value, ...options }) } catch {}
+        getAll() {
+          return cookieStore.getAll()
         },
-        remove: (name, options) => {
-          try { cookieStore.set({ name, value: '', ...options }) } catch {}
+        setAll(cookiesToSet: Array<{ name: string; value: string; options?: CookieOptions }>) {
+          try {
+            cookiesToSet.forEach(({ name, value, options }) => {
+              cookieStore.set(name, value, options)
+            })
+          } catch {
+            // Ignore when called from a Server Component where cookies cannot be mutated
+          }
         },
       },
     }
@@ -21,11 +27,14 @@ export function createClient() {
 }
 
 export function createServiceClient() {
-  return createServerClient(
+  return createSupabaseClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
     {
-      cookies: { get: () => undefined, set: () => {}, remove: () => {} },
+      auth: {
+        autoRefreshToken: false,
+        persistSession: false,
+      },
     }
   )
 }

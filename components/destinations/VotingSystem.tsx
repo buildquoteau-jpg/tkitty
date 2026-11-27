@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useOptimistic } from 'react'
+import { useState, useEffect } from 'react'
 import type { GroupMember, ItineraryVote } from '@/types'
 
 type Vote = 'love' | 'not_for_me' | null
@@ -26,6 +26,10 @@ export default function VotingSystem({
 }: Props) {
   const [localVotes, setLocalVotes] = useState(votes)
   const [loading, setLoading] = useState(false)
+
+  useEffect(() => {
+    setLocalVotes(votes)
+  }, [votes])
 
   const currentVote = currentMemberId
     ? localVotes.find((v) => v.item_id === itemId && v.member_id === currentMemberId)?.vote_type ?? null

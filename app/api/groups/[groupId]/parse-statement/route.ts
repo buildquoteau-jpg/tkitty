@@ -1,8 +1,30 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
-import { parseStatement, calculateCost } from '@/lib/anthropic'
+import { parseStatement, parseStatementPdf, calculateCost } from '@/lib/anthropic'
+import { extractTextFromXlsx } from '@/lib/xlsx'
+
+export const maxDuration = 60
 
 type Params = { params: { groupId: string } }
+
+function matchMemberId(
+  suggestedName: string | null | undefined,
+  members: Array<{ id: string; first_name: string; email: string }>
+): string | undefined {
+  if (!suggestedName) return undefined
+  const needle = suggestedName.trim().toLowerCase()
+  if (!needle) return undefined
+
+  const exact = members.find((m) => m.first_name.trim().toLowerCase() === needle)
+  if (exact) return exact.id
+
+  const partial = members.find(
+    (m) =>
+      m.first_name.trim().toLowerCase().includes(needle) ||
+      needle.includes(m.first_name.trim().toLowerCase())
+  )
+  return partial?.id
+}
 
 export async function POST(req: NextRequest, { params }: Params) {
   const authClient = createClient()
@@ -25,43 +47,56 @@ export async function POST(req: NextRequest, { params }: Params) {
   const file = formData.get('file') as File | null
 
   if (!file) return NextResponse.json({ error: 'No file provided' }, { status: 400 })
+  if (file.size > 15 * 1024 * 1024) {
+    return NextResponse.json({ error: 'File exceeds 15MB limit' }, { status: 413 })
+  }
 
-  // Get member names for context
-  const { data: members } = await supabase
+  // Get members for auto-matching
+  const { data: membersData } = await supabase
     .from('group_members')
-    .select('first_name')
+    .select('id, first_name, email')
     .eq('group_id', params.groupId)
 
-  const memberNames = (members ?? []).map((m) => m.first_name)
+  const members = membersData ?? []
+  const memberNames = members.map((m) => m.first_name)
 
-  let rawText = ''
-
-  if (file.type === 'text/csv' || file.name.endsWith('.csv') || file.type === 'text/plain') {
-    rawText = await file.text()
-  } else if (file.type === 'application/pdf' || file.name.endsWith('.pdf')) {
-    // For PDF, extract text — we'll use the raw bytes as text (works for text-based PDFs)
-    // In production, integrate a proper PDF parser like pdf-parse
-    const buffer = await file.arrayBuffer()
-    const bytes = new Uint8Array(buffer)
-    // Simple text extraction — try to get readable content
-    rawText = Buffer.from(bytes).toString('utf-8').replace(/[^\x20-\x7E\n\t]/g, ' ')
-    // Fallback: if the extracted text is garbage, return an error
-    if (rawText.replace(/\s/g, '').length < 50) {
-      return NextResponse.json(
-        { error: 'Could not extract text from PDF. Please use a CSV export from your bank instead.' },
-        { status: 422 }
-      )
-    }
-  } else {
-    rawText = await file.text()
-  }
-
-  if (!rawText.trim()) {
-    return NextResponse.json({ error: 'File appears to be empty' }, { status: 400 })
-  }
+  const lowerName = file.name.toLowerCase()
+  const isPdf = file.type === 'application/pdf' || lowerName.endsWith('.pdf')
+  const isXlsx =
+    file.type === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' ||
+    lowerName.endsWith('.xlsx')
 
   try {
-    const { entries, inputTokens, outputTokens } = await parseStatement(rawText, memberNames)
+    let entries
+    let inputTokens = 0
+    let outputTokens = 0
+
+    if (isPdf) {
+      // Send PDF natively to Claude so compressed/scanned bank statements work accurately
+      const buffer = Buffer.from(await file.arrayBuffer())
+      const base64 = buffer.toString('base64')
+      const result = await parseStatementPdf(base64, memberNames)
+      entries = result.entries
+      inputTokens = result.inputTokens
+      outputTokens = result.outputTokens
+    } else {
+      let rawText = ''
+      if (isXlsx) {
+        const buffer = Buffer.from(await file.arrayBuffer())
+        rawText = extractTextFromXlsx(buffer)
+      } else {
+        rawText = await file.text()
+      }
+
+      if (!rawText.trim()) {
+        return NextResponse.json({ error: 'File appears to be empty' }, { status: 400 })
+      }
+
+      const result = await parseStatement(rawText, memberNames)
+      entries = result.entries
+      inputTokens = result.inputTokens
+      outputTokens = result.outputTokens
+    }
 
     // Track AI usage
     const cost = calculateCost(inputTokens, outputTokens)
@@ -73,11 +108,21 @@ export async function POST(req: NextRequest, { params }: Params) {
       cost_usd: cost,
     })
 
-    return NextResponse.json({ entries, tokensUsed: inputTokens + outputTokens })
+    // Map suggestedMember names to actual group_member IDs
+    const enrichedEntries = entries.map((entry) => ({
+      ...entry,
+      suggestedMemberId: matchMemberId(entry.suggestedMember, members),
+    }))
+
+    return NextResponse.json({
+      entries: enrichedEntries,
+      filename: file.name,
+      tokensUsed: inputTokens + outputTokens,
+    })
   } catch (err) {
     console.error('Statement parse error:', err)
     return NextResponse.json(
-      { error: 'Failed to analyse statement. Please check the file format.' },
+      { error: 'Failed to analyse statement. Please check the file is a valid PDF, CSV, or Excel (.xlsx) bank statement.' },
       { status: 500 }
     )
   }

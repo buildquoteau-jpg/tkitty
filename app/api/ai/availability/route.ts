@@ -3,6 +3,8 @@ import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { analyseAvailability, calculateCost } from '@/lib/anthropic'
 import type { CalendarAvailability, GroupMember } from '@/types'
 
+export const maxDuration = 60
+
 export async function POST(req: NextRequest) {
   const authClient = createClient()
   const { data: { user } } = await authClient.auth.getUser()
@@ -44,15 +46,18 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const result = await analyseAvailability(availabilityText, memberNames, duration)
+    const { result, inputTokens, outputTokens } = await analyseAvailability(
+      availabilityText,
+      memberNames,
+      duration
+    )
 
-    // Track usage (approximated)
     await supabase.from('ai_usage').insert({
       group_id: groupId,
       feature: 'availability',
-      input_tokens: 500,
-      output_tokens: 300,
-      cost_usd: calculateCost(500, 300),
+      input_tokens: inputTokens,
+      output_tokens: outputTokens,
+      cost_usd: calculateCost(inputTokens, outputTokens),
     })
 
     return NextResponse.json({ result })

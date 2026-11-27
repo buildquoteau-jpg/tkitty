@@ -27,16 +27,47 @@ export async function POST(_req: NextRequest, { params }: Params) {
     return NextResponse.json({ error: 'Invite limit reached' }, { status: 410 })
   }
 
-  // Check if already a member
-  const { data: existing } = await db
+  // Check if already a member by user_id
+  const { data: existingByUser } = await db
     .from('group_members')
     .select('id')
     .eq('group_id', invite.group_id)
     .eq('user_id', user.id)
-    .single()
+    .maybeSingle()
 
-  if (existing) {
+  if (existingByUser) {
     return NextResponse.json({ groupId: invite.group_id, alreadyMember: true })
+  }
+
+  const normalizedEmail = (user.email ?? '').trim().toLowerCase()
+
+  // Check if the admin pre-added this member by email (e.g. before uploading bank statements)
+  if (normalizedEmail) {
+    const { data: preAdded } = await db
+      .from('group_members')
+      .select('id, user_id')
+      .eq('group_id', invite.group_id)
+      .ilike('email', normalizedEmail)
+      .maybeSingle()
+
+    if (preAdded) {
+      if (!preAdded.user_id) {
+        const { error: linkError } = await db
+          .from('group_members')
+          .update({ user_id: user.id })
+          .eq('id', preAdded.id)
+
+        if (linkError) {
+          return NextResponse.json({ error: 'Failed to link member account' }, { status: 500 })
+        }
+
+        await db
+          .from('group_invites')
+          .update({ use_count: (invite.use_count ?? 0) + 1 })
+          .eq('id', invite.id)
+      }
+      return NextResponse.json({ groupId: invite.group_id, linkedExisting: true })
+    }
   }
 
   // Get member count for colour assignment
@@ -53,7 +84,7 @@ export async function POST(_req: NextRequest, { params }: Params) {
     group_id: invite.group_id,
     user_id: user.id,
     first_name: firstName,
-    email: user.email ?? '',
+    email: normalizedEmail,
     colour,
     role: 'member',
   })

@@ -151,7 +151,7 @@ export default function FolderPage({ params }: Props) {
           <AISearchBar
             groupId={params.groupId}
             folderId={params.folderId}
-            groupSize={members.length || 9}
+            groupSize={members.length || 10}
             onResult={handleAIResult}
           />
         </div>

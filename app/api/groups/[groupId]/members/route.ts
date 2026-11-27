@@ -55,13 +55,15 @@ export async function POST(req: NextRequest, { params }: Params) {
     return NextResponse.json({ error: 'Email and first name required' }, { status: 400 })
   }
 
+  const normalizedEmail = email.trim().toLowerCase()
+
   // Check if member already exists
   const { data: existing } = await supabase
     .from('group_members')
     .select('id')
     .eq('group_id', params.groupId)
-    .eq('email', email.trim().toLowerCase())
-    .single()
+    .ilike('email', normalizedEmail)
+    .maybeSingle()
 
   if (existing) {
     return NextResponse.json({ error: 'This email is already a member' }, { status: 409 })
@@ -79,7 +81,7 @@ export async function POST(req: NextRequest, { params }: Params) {
     .from('group_members')
     .insert({
       group_id: params.groupId,
-      email: email.trim().toLowerCase(),
+      email: normalizedEmail,
       first_name: firstName.trim(),
       colour: assignedColour,
       role: 'member',
@@ -101,13 +103,29 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   const userId = user.id
 
   const supabase = createServiceClient()
+
+  const { data: requester } = await supabase
+    .from('group_members')
+    .select('id, role')
+    .eq('group_id', params.groupId)
+    .eq('user_id', userId)
+    .single()
+
+  if (!requester) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+
   const { memberId, colour, firstName } = await req.json()
+  if (!memberId) return NextResponse.json({ error: 'memberId required' }, { status: 400 })
+
+  // Allow admins to edit any member, or members to edit themselves
+  if (requester.role !== 'admin' && requester.id !== memberId) {
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  }
 
   const updates: Record<string, string> = {}
   if (colour) updates.colour = colour
-  if (firstName) updates.first_name = firstName.trim()
+  if (firstName?.trim()) updates.first_name = firstName.trim()
 
-  const { data: member } = await supabase
+  const { data: member, error } = await supabase
     .from('group_members')
     .update(updates)
     .eq('id', memberId)
@@ -115,5 +133,42 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     .select()
     .single()
 
+  if (error) return NextResponse.json({ error: 'Failed to update member' }, { status: 500 })
+
   return NextResponse.json({ member })
+}
+
+export async function DELETE(req: NextRequest, { params }: Params) {
+  const authClient = createClient()
+  const { data: { user } } = await authClient.auth.getUser()
+  if (!user) return NextResponse.json({ error: 'Unauthorised' }, { status: 401 })
+
+  const supabase = createServiceClient()
+
+  const { data: requester } = await supabase
+    .from('group_members')
+    .select('id, role')
+    .eq('group_id', params.groupId)
+    .eq('user_id', user.id)
+    .single()
+
+  if (!requester || requester.role !== 'admin') {
+    return NextResponse.json({ error: 'Only admins can remove members' }, { status: 403 })
+  }
+
+  const { memberId } = await req.json()
+  if (!memberId) return NextResponse.json({ error: 'memberId required' }, { status: 400 })
+  if (memberId === requester.id) {
+    return NextResponse.json({ error: 'Admins cannot remove themselves' }, { status: 400 })
+  }
+
+  const { error } = await supabase
+    .from('group_members')
+    .delete()
+    .eq('id', memberId)
+    .eq('group_id', params.groupId)
+
+  if (error) return NextResponse.json({ error: 'Failed to remove member' }, { status: 500 })
+
+  return NextResponse.json({ ok: true })
 }

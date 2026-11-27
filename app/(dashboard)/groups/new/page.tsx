@@ -9,6 +9,8 @@ export default function NewGroupPage() {
   const router = useRouter()
   const [groupName, setGroupName] = useState('')
   const [myFirstName, setMyFirstName] = useState('')
+  const [myEmail, setMyEmail] = useState('')
+  const [myColour, setMyColour] = useState(MEMBER_COLOURS[0].value)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
@@ -17,6 +19,9 @@ export default function NewGroupPage() {
     supabase.auth.getUser().then(({ data: { user } }) => {
       if (user?.user_metadata?.first_name) {
         setMyFirstName(user.user_metadata.first_name)
+      }
+      if (user?.email) {
+        setMyEmail(user.email)
       }
     })
   }, [])
@@ -34,6 +39,8 @@ export default function NewGroupPage() {
         body: JSON.stringify({
           name: groupName.trim(),
           adminFirstName: myFirstName.trim(),
+          adminEmail: myEmail,
+          colour: myColour,
         }),
       })
 
@@ -56,7 +63,7 @@ export default function NewGroupPage() {
         <div className="bg-white border border-stone-100 rounded-2xl p-8">
           <h1 className="font-serif text-2xl text-stone-900 mb-2">New Travel Group</h1>
           <p className="text-sm text-stone-500 mb-8">
-            Create a shared space for your group&apos;s travel planning and savings.
+            Create a private space for your group&apos;s travel planning and shared kitty.
           </p>
 
           <form onSubmit={handleCreate} className="space-y-5">
@@ -66,7 +73,7 @@ export default function NewGroupPage() {
                 type="text"
                 value={groupName}
                 onChange={(e) => setGroupName(e.target.value)}
-                placeholder="e.g. Portugal Girls 2027"
+                placeholder="e.g. Bali Girls 2027"
                 className="input-base"
                 required
                 autoFocus
@@ -89,10 +96,16 @@ export default function NewGroupPage() {
               <label className="label-text block mb-2">Your Colour</label>
               <div className="flex gap-2 flex-wrap">
                 {MEMBER_COLOURS.map((colour) => (
-                  <span
+                  <button
                     key={colour.value}
+                    type="button"
                     title={colour.name}
-                    className="w-7 h-7 rounded-full border-2 border-white ring-1 ring-stone-200"
+                    onClick={() => setMyColour(colour.value)}
+                    className={`w-7 h-7 rounded-full border-2 transition-all ${
+                      myColour === colour.value
+                        ? 'border-stone-900 ring-2 ring-stone-300'
+                        : 'border-white ring-1 ring-stone-200 hover:ring-stone-400'
+                    }`}
                     style={{ backgroundColor: colour.value }}
                   />
                 ))}

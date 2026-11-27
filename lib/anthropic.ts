@@ -15,12 +15,12 @@ When given a travel request, respond with a valid JSON object matching this exac
   "duration": <number of days>,
   "groupSize": <number>,
   "highlights": ["highlight 1", "highlight 2", "highlight 3", "highlight 4", "highlight 5"],
-  "bestTimeToVisit": "e.g. April to June",
+  "bestTimeToVisit": "e.g. May to September (dry season)",
   "travelNotes": "2-3 paragraphs of practical travel wisdom for this specific trip",
   "practicalInfo": {
-    "currency": "e.g. Euro (EUR)",
-    "language": "e.g. Portuguese",
-    "timezone": "e.g. WET (UTC+0)",
+    "currency": "e.g. Indonesian Rupiah (IDR)",
+    "language": "e.g. Indonesian & Balinese (English widely spoken)",
+    "timezone": "e.g. WITA (UTC+8, same as Perth / -2h AEST)",
     "tipping": "Brief tipping guidance"
   },
   "days": [
@@ -32,8 +32,8 @@ When given a travel request, respond with a valid JSON object matching this exac
       "accommodation": {
         "name": "Hotel/accommodation name",
         "description": "1-2 sentences",
-        "pricePerNight": <number per room per night in AUD>,
-        "style": "e.g. Boutique hotel, villa, resort"
+        "pricePerNight": <number per room/villa per night in AUD>,
+        "style": "e.g. Luxury private villa, boutique resort"
       },
       "activities": [
         {
@@ -42,7 +42,7 @@ When given a travel request, respond with a valid JSON object matching this exac
           "description": "2-3 sentences",
           "cost": <per person cost in AUD>,
           "timeOfDay": "morning" | "afternoon" | "evening",
-          "type": "e.g. cultural, culinary, nature, leisure"
+          "type": "e.g. cultural, culinary, wellness, beach, leisure"
         }
       ],
       "meals": [
@@ -74,14 +74,14 @@ When given a travel request, respond with a valid JSON object matching this exac
 
 IMPORTANT:
 - All costs in Australian Dollars (AUD)
-- Be specific with real venue names, hotels, restaurants
+- Be specific with real venue names, hotels, villas, and restaurants that comfortably accommodate the group size
 - Recommend genuinely excellent places — think Condé Nast Traveller quality
 - Keep tone warm, knowledgeable, not corporate
 - Only return valid JSON, no other text`
 
 export async function generateItinerary(
   prompt: string,
-  groupSize: number = 9
+  groupSize: number = 10
 ): Promise<{ content: ItineraryContent; inputTokens: number; outputTokens: number }> {
   const message = await anthropic.messages.create({
     model: ANTHROPIC_MODEL,
@@ -110,51 +110,161 @@ export async function generateItinerary(
   }
 }
 
-export const STATEMENT_PARSE_PROMPT = `You are a financial reconciliation assistant. You will be given the raw text content of a bank statement (CSV or extracted from PDF).
+export const STATEMENT_PARSE_PROMPT = `You are a financial reconciliation assistant for a shared Australian group travel savings account ("Travel Kitty").
+You will be given a bank statement (CSV, Excel table, or PDF document).
 
-Analyse the transactions and return a JSON array of ledger entries:
+Extract EVERY real transaction and return a JSON array of ledger entries:
 
 [
   {
     "date": "YYYY-MM-DD",
-    "description": "Clean transaction description",
-    "amount": <positive number>,
+    "description": "Clean readable transaction description",
+    "amount": <positive number with up to 2 decimals>,
     "type": "deposit" | "withdrawal" | "interest" | "expense",
-    "category": "optional category e.g. transfer, fee, interest, accommodation, activities",
-    "notes": "optional additional context"
+    "category": "optional category e.g. contribution, interest, accommodation, dining, transfer, fee",
+    "notes": "optional additional context",
+    "suggestedMember": "Exact first_name from the Group members list if this transaction clearly belongs to one member, otherwise null"
   }
 ]
 
 Rules:
-- "deposit" = money coming IN to the account
-- "withdrawal" = money going OUT
-- "interest" = interest credited
-- "expense" = a travel-related purchase
-- Keep amounts as positive numbers (type conveys direction)
-- Clean up messy bank descriptions into readable text
-- Skip header rows, balance rows, opening/closing balance lines
-- Only return the JSON array, no other text`
+- "deposit" = money coming IN to the kitty (e.g. member transfers/top-ups)
+- "interest" = bank interest credited ("Interest Paid", "Credit Interest", etc.) — set suggestedMember to null
+- "withdrawal" = money transferred OUT of the account (not a direct merchant purchase)
+- "expense" = a travel/group purchase (e.g. Airbnb, flights, accommodation, group lunch/dinner)
+- Keep amounts as positive numbers with exact cents preserved (e.g. 125.50)
+- Dates MUST be ISO YYYY-MM-DD (Australian bank statements typically use DD/MM/YYYY or DD MMM YYYY — convert carefully!)
+- Match suggestedMember to the EXACT first_name in the Group members list when the bank reference contains their name, nickname (e.g. Loz->Lauren, Jules->Julie, Adie->Adrienne, Mel->Melanie), surname, or partner's joint account reference. If unclear or shared, return null.
+- Skip header rows, STATEMENT OPENING BALANCE, CLOSING BALANCE, subtotals, and blank rows
+- Do NOT drop any valid transactions — include all of them in chronological order
+- Only return the JSON array, no markdown fences or extra text`
+
+export type ParsedStatementEntry = {
+  date: string
+  description: string
+  amount: number
+  type: 'deposit' | 'withdrawal' | 'interest' | 'expense'
+  category?: string
+  notes?: string
+  suggestedMember?: string | null
+}
+
+function extractEntriesJson(text: string): ParsedStatementEntry[] {
+  const jsonMatch = text.match(/\[[\s\S]*\]/)
+  if (!jsonMatch) throw new Error('No JSON array found in response')
+  const parsed = JSON.parse(jsonMatch[0])
+  if (!Array.isArray(parsed)) throw new Error('Parsed statement result is not an array')
+  return parsed
+    .filter((item) => item && item.date && item.description && Number(item.amount) > 0)
+    .map((item) => ({
+      date: String(item.date),
+      description: String(item.description).trim(),
+      amount: Math.round(Math.abs(Number(item.amount)) * 100) / 100,
+      type: ['deposit', 'withdrawal', 'interest', 'expense'].includes(item.type)
+        ? item.type
+        : 'deposit',
+      category: item.category ? String(item.category) : undefined,
+      notes: item.notes ? String(item.notes) : undefined,
+      suggestedMember: item.suggestedMember ? String(item.suggestedMember) : null,
+    }))
+}
 
 export async function parseStatement(
   rawText: string,
   memberNames: string[]
-): Promise<{ entries: Array<{ date: string; description: string; amount: number; type: string; category?: string; notes?: string; suggestedMember?: string }>; inputTokens: number; outputTokens: number }> {
-  const message = await anthropic.messages.create({
+): Promise<{ entries: ParsedStatementEntry[]; inputTokens: number; outputTokens: number }> {
+  const lines = rawText.split(/\r?\n/).filter((l) => l.trim().length > 0)
+  const CHUNK_SIZE = 75
+
+  // Process large CSV/Excel statements in chunks so Claude's JSON output is never truncated
+  if (lines.length <= CHUNK_SIZE + 5) {
+    const message = await anthropic.messages.create({
+      model: ANTHROPIC_MODEL,
+      max_tokens: 8192,
+      messages: [
+        {
+          role: 'user',
+          content: `${STATEMENT_PARSE_PROMPT}\n\nGroup members: ${memberNames.length > 0 ? memberNames.join(', ') : '(none added yet)'}\n\nBank statement content:\n${rawText}`,
+        },
+      ],
+    })
+
+    const text = message.content[0].type === 'text' ? message.content[0].text : '[]'
+    const entries = extractEntriesJson(text)
+
+    return {
+      entries,
+      inputTokens: message.usage.input_tokens,
+      outputTokens: message.usage.output_tokens,
+    }
+  }
+
+  const headerLines = lines.slice(0, 2).join('\n')
+  const dataLines = lines.slice(2)
+  const chunks: string[] = []
+  for (let i = 0; i < dataLines.length; i += CHUNK_SIZE) {
+    chunks.push(`${headerLines}\n${dataLines.slice(i, i + CHUNK_SIZE).join('\n')}`)
+  }
+
+  const results = await Promise.all(
+    chunks.map(async (chunk) => {
+      const message = await anthropic.messages.create({
+        model: ANTHROPIC_MODEL,
+        max_tokens: 8192,
+        messages: [
+          {
+            role: 'user',
+            content: `${STATEMENT_PARSE_PROMPT}\n\nGroup members: ${memberNames.length > 0 ? memberNames.join(', ') : '(none added yet)'}\n\nBank statement content:\n${chunk}`,
+          },
+        ],
+      })
+      const text = message.content[0].type === 'text' ? message.content[0].text : '[]'
+      return {
+        entries: extractEntriesJson(text),
+        inputTokens: message.usage.input_tokens,
+        outputTokens: message.usage.output_tokens,
+      }
+    })
+  )
+
+  return {
+    entries: results.flatMap((r) => r.entries),
+    inputTokens: results.reduce((sum, r) => sum + r.inputTokens, 0),
+    outputTokens: results.reduce((sum, r) => sum + r.outputTokens, 0),
+  }
+}
+
+export async function parseStatementPdf(
+  pdfBase64: string,
+  memberNames: string[]
+): Promise<{ entries: ParsedStatementEntry[]; inputTokens: number; outputTokens: number }> {
+  const message = await anthropic.beta.messages.create({
     model: ANTHROPIC_MODEL,
-    max_tokens: 4000,
+    max_tokens: 8192,
+    betas: ['pdfs-2024-09-25'],
     messages: [
       {
         role: 'user',
-        content: `${STATEMENT_PARSE_PROMPT}\n\nGroup members: ${memberNames.join(', ')}\n\nBank statement content:\n${rawText}`,
+        content: [
+          {
+            type: 'document',
+            source: {
+              type: 'base64',
+              media_type: 'application/pdf',
+              data: pdfBase64,
+            },
+          },
+          {
+            type: 'text',
+            text: `${STATEMENT_PARSE_PROMPT}\n\nGroup members: ${memberNames.length > 0 ? memberNames.join(', ') : '(none added yet)'}`,
+          },
+        ],
       },
     ],
   })
 
   const text = message.content[0].type === 'text' ? message.content[0].text : '[]'
-  const jsonMatch = text.match(/\[[\s\S]*\]/)
-  if (!jsonMatch) throw new Error('No JSON array found in response')
-
-  const entries = JSON.parse(jsonMatch[0])
+  const entries = extractEntriesJson(text)
 
   return {
     entries,
@@ -167,7 +277,7 @@ export async function analyseAvailability(
   availabilityData: string,
   members: string[],
   targetDuration: number
-): Promise<string> {
+): Promise<{ result: string; inputTokens: number; outputTokens: number }> {
   const message = await anthropic.messages.create({
     model: ANTHROPIC_MODEL,
     max_tokens: 1000,
@@ -196,12 +306,16 @@ Keep it concise and clear.`,
     ],
   })
 
-  return message.content[0].type === 'text' ? message.content[0].text : ''
+  return {
+    result: message.content[0].type === 'text' ? message.content[0].text : '',
+    inputTokens: message.usage.input_tokens,
+    outputTokens: message.usage.output_tokens,
+  }
 }
 
 // Token cost calculation (Claude claude-sonnet-4-6 pricing)
 export function calculateCost(inputTokens: number, outputTokens: number): number {
-  const inputCost = (inputTokens / 1_000_000) * 3.0  // $3 per 1M input tokens
+  const inputCost = (inputTokens / 1_000_000) * 3.0 // $3 per 1M input tokens
   const outputCost = (outputTokens / 1_000_000) * 15.0 // $15 per 1M output tokens
   return inputCost + outputCost
 }

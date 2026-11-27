@@ -1,14 +1,18 @@
 'use client'
 
-import { useState } from 'react'
+import { Suspense, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 
-export default function SignInPage() {
+function SignInForm() {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const redirect = searchParams.get('redirect') ?? '/groups'
+  const rawRedirect = searchParams.get('redirect')
+  const redirect =
+    rawRedirect && rawRedirect.startsWith('/') && !rawRedirect.startsWith('//')
+      ? rawRedirect
+      : '/groups'
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
@@ -31,11 +35,16 @@ export default function SignInPage() {
     }
   }
 
+  const signUpHref =
+    redirect !== '/groups'
+      ? `/sign-up?redirect=${encodeURIComponent(redirect)}`
+      : '/sign-up'
+
   return (
     <div className="min-h-screen bg-stone-50 flex">
       <div className="hidden lg:block lg:w-1/2 relative overflow-hidden">
         <img
-          src="https://images.unsplash.com/photo-1548707309-dcebeab9ea9b?w=1400&auto=format&fit=crop&q=80"
+          src="https://images.unsplash.com/photo-1537996194471-e657df975ab4?w=1400&auto=format&fit=crop&q=80"
           alt="Travel destination"
           className="absolute inset-0 w-full h-full object-cover"
         />
@@ -97,12 +106,26 @@ export default function SignInPage() {
 
           <p className="mt-6 text-center text-sm text-stone-500">
             Don&apos;t have an account?{' '}
-            <Link href="/sign-up" className="text-stone-900 hover:underline">
+            <Link href={signUpHref} className="text-stone-900 hover:underline">
               Sign up
             </Link>
           </p>
         </div>
       </div>
     </div>
+  )
+}
+
+export default function SignInPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-stone-50 flex items-center justify-center">
+          <p className="text-sm text-stone-400">Loading…</p>
+        </div>
+      }
+    >
+      <SignInForm />
+    </Suspense>
   )
 }

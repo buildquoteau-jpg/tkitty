@@ -9,7 +9,15 @@ export const MEMBER_COLOURS: MemberColour[] = [
   { name: 'Terracotta', value: '#C17B5C', light: '#F9EDEA' },
   { name: 'Blush', value: '#D4897A', light: '#FAECEA' },
   { name: 'Slate', value: '#708090', light: '#EFF1F3' },
+  { name: 'Eucalyptus', value: '#5E8C83', light: '#E8F2F0' },
+  { name: 'Ochre', value: '#C99A4E', light: '#F9F3E6' },
+  { name: 'Plum', value: '#9E6B84', light: '#F6ECF1' },
+  { name: 'Olive', value: '#8A9459', light: '#F0F2E6' },
 ]
+
+export const DEFAULT_GROUP_SIZE = 10
+export const TARGET_TRIP_DATE = '2027-05-13'
+export const TARGET_TRIP_LABEL = 'Bali · 13 May 2027'
 
 export const THREAD_CATEGORIES = [
   'Accommodation',
@@ -36,6 +44,15 @@ export const AVAILABILITY_PREFERENCES = {
 
 // Curated Unsplash photo IDs for popular destinations
 export const DESTINATION_PHOTOS: Record<string, { id: string; credit: string }> = {
+  bali: { id: '1537996194471-e657df975ab4', credit: 'Artem Beliaikin' },
+  ubud: { id: '1537996194471-e657df975ab4', credit: 'Artem Beliaikin' },
+  seminyak: { id: '1573790387438-4da905039392', credit: 'Alfiano Sutianto' },
+  canggu: { id: '1555400038-63f5ba517a47', credit: 'Niklas Weiss' },
+  uluwatu: { id: '1518548419970-58e3b4079ab2', credit: 'Sebastian Pena Lambarri' },
+  nusa_penida: { id: '1537953773345-d172ccf13cf1', credit: 'Oliver Sjöström' },
+  jimbaran: { id: '1573790387438-4da905039392', credit: 'Alfiano Sutianto' },
+  sanur: { id: '1555400038-63f5ba517a47', credit: 'Niklas Weiss' },
+  indonesia: { id: '1537996194471-e657df975ab4', credit: 'Artem Beliaikin' },
   portugal: { id: '1548707309-dcebeab9ea9b', credit: 'Eduardo Casajús Gorostiaga' },
   lisbon: { id: '1555881400-74d7acaacd8b', credit: 'Spencer Davis' },
   porto: { id: '1558618666-fcd25c85cd64', credit: 'Félix Prado' },
@@ -53,8 +70,7 @@ export const DESTINATION_PHOTOS: Record<string, { id: string; credit: string }> 
   spain: { id: '1543783207-ec64e4d95325', credit: 'Florian Wehde' },
   barcelona: { id: '1539037116277-4db20889f2d4', credit: 'Ilnur Kalimullin' },
   greece: { id: '1564594736014-d09ca885b85f', credit: 'Ishan Seefromthesky' },
-  santorini: { id: '1537996194471-e657df975ab4', credit: 'Osman Rana' },
-  bali: { id: '1537832816519-689ad163238b', credit: 'Enrico Mantegazza' },
+  santorini: { id: '1570077188670-e3a8d69ac5ff', credit: 'Jonathan Gallegos' },
   maldives: { id: '1505228901891-7a78c9e0003f', credit: 'Ibrahim Asad' },
   iceland: { id: '1520769945061-0a5a3e26bef2', credit: 'Adam Chang' },
   new_zealand: { id: '1507699622108-4be3abd695ad', credit: 'Tobias Keller' },
@@ -72,7 +88,7 @@ export const getDestinationPhoto = (destination: string): { url: string; credit:
   }
   // Try partial match
   for (const [k, v] of Object.entries(DESTINATION_PHOTOS)) {
-    if (key.includes(k) || k.includes(key)) {
+    if (k !== 'default' && (key.includes(k) || k.includes(key))) {
       return {
         url: `https://images.unsplash.com/photo-${v.id}?w=1200&auto=format&fit=crop&q=80`,
         credit: v.credit,

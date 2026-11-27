@@ -1,13 +1,22 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { MEMBER_COLOURS } from '@/lib/constants'
-import { formatCurrency } from '@/lib/utils'
+import { MEMBER_COLOURS, DEFAULT_GROUP_SIZE } from '@/lib/constants'
+import { formatExactCurrency } from '@/lib/utils'
+import { useUser } from '@/lib/hooks/useUser'
 import type { Group, GroupMember } from '@/types'
 
-type Invite = { id: string; token: string; use_count: number; max_uses: number; expires_at: string | null; created_at: string }
+type Invite = {
+  id: string
+  token: string
+  use_count: number
+  max_uses: number
+  expires_at: string | null
+  created_at: string
+}
 
 export default function SettingsPage({ params }: { params: { groupId: string } }) {
+  const { user } = useUser()
   const [group, setGroup] = useState<Group | null>(null)
   const [members, setMembers] = useState<GroupMember[]>([])
   const [loading, setLoading] = useState(true)
@@ -15,10 +24,11 @@ export default function SettingsPage({ params }: { params: { groupId: string } }
   const [saving, setSaving] = useState(false)
   const [inviteEmail, setInviteEmail] = useState('')
   const [inviteFirstName, setInviteFirstName] = useState('')
+  const [memberError, setMemberError] = useState('')
   const [invites, setInvites] = useState<Invite[]>([])
   const [generatingLink, setGeneratingLink] = useState(false)
   const [copiedId, setCopiedId] = useState<string | null>(null)
-  const [inviteColour, setInviteColour] = useState(MEMBER_COLOURS[2].value)
+  const [inviteColour, setInviteColour] = useState(MEMBER_COLOURS[1].value)
   const [inviting, setInviting] = useState(false)
   const [aiUsage, setAiUsage] = useState({ monthly_cost: 0, monthly_tokens: 0 })
   const [tab, setTab] = useState<'general' | 'members' | 'invite' | 'ai'>('general')
@@ -31,9 +41,16 @@ export default function SettingsPage({ params }: { params: { groupId: string } }
       fetch(`/api/groups/${params.groupId}/invites`),
     ])
     const [groupData, membersData] = await Promise.all([groupRes.json(), membersRes.json()])
+    const loadedMembers: GroupMember[] = membersData.members ?? []
     setGroup(groupData.group)
     setGroupName(groupData.group?.name ?? '')
-    setMembers(membersData.members ?? [])
+    setMembers(loadedMembers)
+
+    // Pick the first unused colour automatically
+    const used = new Set(loadedMembers.map((m) => m.colour))
+    const nextAvailable = MEMBER_COLOURS.find((c) => !used.has(c.value)) ?? MEMBER_COLOURS[0]
+    setInviteColour(nextAvailable.value)
+
     if (aiRes.ok) {
       const aiData = await aiRes.json()
       setAiUsage(aiData)
@@ -80,7 +97,10 @@ export default function SettingsPage({ params }: { params: { groupId: string } }
     setInvites((prev) => prev.filter((i) => i.id !== inviteId))
   }
 
-  useEffect(() => { loadData() }, [params.groupId]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    loadData()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params.groupId])
 
   async function handleSaveGroup(e: React.FormEvent) {
     e.preventDefault()
@@ -97,6 +117,7 @@ export default function SettingsPage({ params }: { params: { groupId: string } }
     e.preventDefault()
     if (!inviteEmail.trim() || !inviteFirstName.trim()) return
     setInviting(true)
+    setMemberError('')
     const res = await fetch(`/api/groups/${params.groupId}/members`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -110,8 +131,22 @@ export default function SettingsPage({ params }: { params: { groupId: string } }
       await loadData()
       setInviteEmail('')
       setInviteFirstName('')
+    } else {
+      const errData = await res.json().catch(() => ({}))
+      setMemberError(errData.error ?? 'Could not add member.')
     }
     setInviting(false)
+  }
+
+  async function handleRemoveMember(memberId: string) {
+    const res = await fetch(`/api/groups/${params.groupId}/members`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ memberId }),
+    })
+    if (res.ok) {
+      await loadData()
+    }
   }
 
   if (loading || !group) {
@@ -123,7 +158,8 @@ export default function SettingsPage({ params }: { params: { groupId: string } }
   }
 
   const usedColours = members.map((m) => m.colour)
-  const availableColours = MEMBER_COLOURS.filter((c) => !usedColours.includes(c.value))
+  const currentMember = members.find((m) => m.user_id === user?.id)
+  const isAdmin = currentMember?.role === 'admin'
 
   return (
     <div className="px-6 py-8 max-w-2xl">
@@ -171,38 +207,66 @@ export default function SettingsPage({ params }: { params: { groupId: string } }
         <div className="space-y-5">
           {/* Current members */}
           <div className="card-padded">
-            <h2 className="section-title mb-4">Members</h2>
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="section-title">Members</h2>
+              <span className="text-xs text-stone-400">
+                {members.length} / {DEFAULT_GROUP_SIZE} girls
+              </span>
+            </div>
             <div className="space-y-3">
               {members.map((member) => (
-                <div key={member.id} className="flex items-center justify-between">
-                  <div className="flex items-center gap-3">
+                <div key={member.id} className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
                     <span
                       className="w-3 h-3 rounded-full flex-shrink-0"
                       style={{ backgroundColor: member.colour }}
                     />
-                    <div>
-                      <p className="text-sm text-stone-800">{member.first_name}</p>
-                      <p className="text-xs text-stone-400">{member.email}</p>
+                    <div className="min-w-0">
+                      <p className="text-sm text-stone-800 truncate">{member.first_name}</p>
+                      <p className="text-xs text-stone-400 truncate">{member.email}</p>
                     </div>
                   </div>
-                  <span className="text-xs text-stone-400 capitalize">{member.role}</span>
+                  <div className="flex items-center gap-3 flex-shrink-0">
+                    <span
+                      className={`text-[11px] px-2 py-0.5 rounded-full ${
+                        member.user_id
+                          ? 'bg-stone-100 text-stone-600'
+                          : 'bg-amber-50 text-amber-700'
+                      }`}
+                    >
+                      {member.user_id ? member.role : 'Pre-added'}
+                    </span>
+                    {isAdmin && member.id !== currentMember?.id && (
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveMember(member.id)}
+                        className="text-xs text-stone-300 hover:text-red-500 transition-colors"
+                        title="Remove member"
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>
           </div>
 
-          {/* Invite new member */}
+          {/* Add new member */}
           <div className="card-padded">
-            <h2 className="section-title mb-4">Add Member</h2>
+            <h2 className="section-title mb-1">Add Member</h2>
+            <p className="text-xs text-stone-400 mb-4">
+              Pre-add all 10 girls so Claude can auto-match bank deposits. When they sign up with the same email via your invite link, their balance links automatically.
+            </p>
             <form onSubmit={handleInvite} className="space-y-4">
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="label-text block mb-1.5">First Name</label>
                   <input
                     type="text"
                     value={inviteFirstName}
                     onChange={(e) => setInviteFirstName(e.target.value)}
-                    placeholder="e.g. Sarah"
+                    placeholder="e.g. Zoe"
                     className="input-base"
                     required
                   />
@@ -213,7 +277,7 @@ export default function SettingsPage({ params }: { params: { groupId: string } }
                     type="email"
                     value={inviteEmail}
                     onChange={(e) => setInviteEmail(e.target.value)}
-                    placeholder="sarah@example.com"
+                    placeholder="zoe@example.com"
                     className="input-base"
                     required
                   />
@@ -239,6 +303,9 @@ export default function SettingsPage({ params }: { params: { groupId: string } }
                   ))}
                 </div>
               </div>
+              {memberError && (
+                <p className="text-sm text-red-500 bg-red-50 rounded-lg px-3 py-2">{memberError}</p>
+              )}
               <button
                 type="submit"
                 disabled={inviting || !inviteEmail.trim() || !inviteFirstName.trim()}
@@ -258,7 +325,7 @@ export default function SettingsPage({ params }: { params: { groupId: string } }
               <div>
                 <h2 className="section-title">Invite via WhatsApp</h2>
                 <p className="text-xs text-stone-400 mt-1">
-                  Generate a link and share it with friends. Anyone with the link can join.
+                  Generate a private link and drop it into your girls WhatsApp chat. Only people with this link can join.
                 </p>
               </div>
               <button
@@ -305,7 +372,12 @@ export default function SettingsPage({ params }: { params: { groupId: string } }
                     </div>
                     <p className="text-xs text-stone-400 mt-2">
                       Used {invite.use_count} / {invite.max_uses} times
-                      {invite.expires_at && ` · Expires ${new Date(invite.expires_at).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' })}`}
+                      {invite.expires_at &&
+                        ` · Expires ${new Date(invite.expires_at).toLocaleDateString('en-AU', {
+                          day: 'numeric',
+                          month: 'short',
+                          year: 'numeric',
+                        })}`}
                     </p>
                   </div>
                 ))}
@@ -323,7 +395,7 @@ export default function SettingsPage({ params }: { params: { groupId: string } }
               <div>
                 <p className="label-text mb-1">Estimated Cost</p>
                 <p className="font-serif text-2xl text-stone-900">
-                  {formatCurrency(aiUsage.monthly_cost, 'USD').replace('A', 'US')}
+                  {formatExactCurrency(aiUsage.monthly_cost, 'USD').replace('A', 'US')}
                 </p>
               </div>
               <div>

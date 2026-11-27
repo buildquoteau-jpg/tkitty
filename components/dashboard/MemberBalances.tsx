@@ -10,7 +10,7 @@ import {
   ResponsiveContainer,
   Legend,
 } from 'recharts'
-import { formatCurrency } from '@/lib/utils'
+import { formatExactCurrency } from '@/lib/utils'
 import type { MemberBalance } from '@/types'
 
 type Props = {
@@ -61,7 +61,7 @@ const CustomTooltip = ({
         <div key={p.name} className="flex items-center gap-2 mb-1">
           <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: p.color }} />
           <span className="text-stone-600">{p.name}</span>
-          <span className="ml-auto font-medium text-stone-900">{formatCurrency(p.value)}</span>
+          <span className="ml-auto font-medium text-stone-900">{formatExactCurrency(p.value)}</span>
         </div>
       ))}
     </div>
@@ -131,16 +131,16 @@ export default function MemberBalances({ balances }: Props) {
             <div className="flex items-center gap-8 text-right">
               <div className="hidden sm:block">
                 <p className="text-xs text-stone-400">Contributed</p>
-                <p className="text-sm text-stone-600 mt-0.5">{formatCurrency(mb.total_contributed)}</p>
+                <p className="text-sm text-stone-600 mt-0.5">{formatExactCurrency(mb.total_contributed)}</p>
               </div>
               <div className="hidden sm:block">
                 <p className="text-xs text-stone-400">Withdrawn</p>
-                <p className="text-sm text-stone-600 mt-0.5">{formatCurrency(mb.total_withdrawn)}</p>
+                <p className="text-sm text-stone-600 mt-0.5">{formatExactCurrency(mb.total_withdrawn)}</p>
               </div>
               <div>
                 <p className="text-xs text-stone-400">Balance</p>
                 <p className="text-sm font-medium text-stone-900 mt-0.5">
-                  {formatCurrency(mb.current_balance)}
+                  {formatExactCurrency(mb.current_balance)}
                 </p>
               </div>
             </div>

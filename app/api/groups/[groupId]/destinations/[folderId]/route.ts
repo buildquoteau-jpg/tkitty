@@ -33,7 +33,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
       .eq('folder_id', params.folderId)
       .order('updated_at', { ascending: false })
       .limit(1)
-      .single(),
+      .maybeSingle(),
   ])
 
   if (!folder) return NextResponse.json({ error: 'Not found' }, { status: 404 })
@@ -48,17 +48,36 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   const userId = user.id
 
   const supabase = createServiceClient()
+
+  const { data: membership } = await supabase
+    .from('group_members')
+    .select('id')
+    .eq('group_id', params.groupId)
+    .eq('user_id', userId)
+    .single()
+
+  if (!membership) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+
+  // Ensure the folder belongs to this group
+  const { data: folderExists } = await supabase
+    .from('destination_folders')
+    .select('id')
+    .eq('id', params.folderId)
+    .eq('group_id', params.groupId)
+    .single()
+
+  if (!folderExists) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+
   const body = await req.json()
 
   if (body.notes !== undefined) {
-    // Upsert note
     const { data: existingNote } = await supabase
       .from('folder_notes')
       .select('id')
       .eq('folder_id', params.folderId)
       .order('created_at')
       .limit(1)
-      .single()
+      .maybeSingle()
 
     if (existingNote) {
       await supabase

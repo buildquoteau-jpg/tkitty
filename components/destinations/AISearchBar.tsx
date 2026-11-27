@@ -13,11 +13,10 @@ type Props = {
 }
 
 const PROMPT_SUGGESTIONS = [
-  'Design a 12 day Portugal trip for 9 women who love food, wine, coastal towns and beautiful hotels.',
-  'A slower version of the same trip with less driving.',
-  'Compare Portugal and Spain for a 10 day group trip.',
-  'Design a week in Japan — food, culture, ryokans, and city life.',
-  'A 14 day Italian journey: Rome, Tuscany, Amalfi Coast.',
+  'Design a 7 day girls Bali trip starting 13 May 2027 for 10 women — luxury private villas in Ubud & Uluwatu, spas, long lunches, and sunset beach clubs.',
+  'A 10 day Bali itinerary for 10 women starting 13 May 2027: Seminyak shopping, Ubud wellness & cooking class, plus a private boat to Nusa Penida.',
+  'Compare staying in Seminyak vs Uluwatu vs Ubud for a group of 10 women in May 2027.',
+  'A relaxed 5 day Bali escape for 10 women focused on food, massages, and poolside lounging.',
 ]
 
 export default function AISearchBar({ groupId, folderId, groupSize, onResult, placeholder }: Props) {
@@ -72,7 +71,7 @@ export default function AISearchBar({ groupId, folderId, groupSize, onResult, pl
           }}
           placeholder={
             placeholder ??
-            'Design a trip. Try: "12 days in Portugal for 9 women who love food, wine, and beautiful hotels."'
+            'Design a trip. Try: "7 days in Bali starting 13 May 2027 for 10 women — private villas, spas, great food, and sunset drinks."'
           }
           rows={3}
           className="w-full px-5 py-4 bg-white border border-stone-200 rounded-2xl text-sm text-stone-900 placeholder-stone-400 focus:outline-none focus:border-stone-400 resize-none shadow-sm transition-colors leading-relaxed pr-32"

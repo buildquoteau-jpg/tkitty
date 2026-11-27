@@ -12,6 +12,7 @@ import {
   isToday,
 } from 'date-fns'
 import { cn, hexToRgba } from '@/lib/utils'
+import { TARGET_TRIP_DATE } from '@/lib/constants'
 import LoadingDots from '@/components/ui/LoadingDots'
 import type { GroupMember, CalendarAvailability } from '@/types'
 
@@ -46,9 +47,9 @@ export default function GroupCalendar({
   findingWindow,
   windowResult,
 }: Props) {
-  const [currentMonth, setCurrentMonth] = useState(new Date())
+  const [currentMonth, setCurrentMonth] = useState(() => new Date(2027, 4, 1))
   const [selectedDate, setSelectedDate] = useState<string | null>(null)
-  const [duration, setDuration] = useState(12)
+  const [duration, setDuration] = useState(7)
 
   const availabilityMap = useMemo(() => {
     const map: Record<string, CalendarAvailability[]> = {}
@@ -136,16 +137,25 @@ export default function GroupCalendar({
       {/* Calendar */}
       <div className="card-padded">
         {/* Month navigation */}
-        <div className="flex items-center justify-between mb-5">
+        <div className="flex items-center justify-between mb-5 gap-2">
           <button
             onClick={() => setCurrentMonth(subMonths(currentMonth, 1))}
             className="btn-ghost py-1 px-2"
           >
             ←
           </button>
-          <h3 className="font-serif text-lg text-stone-900">
-            {format(currentMonth, 'MMMM yyyy')}
-          </h3>
+          <div className="flex items-center gap-3">
+            <h3 className="font-serif text-lg text-stone-900">
+              {format(currentMonth, 'MMMM yyyy')}
+            </h3>
+            <button
+              type="button"
+              onClick={() => setCurrentMonth(new Date(2027, 4, 1))}
+              className="text-[11px] text-stone-500 hover:text-stone-900 bg-stone-50 hover:bg-stone-100 rounded-full px-2.5 py-1 transition-colors"
+            >
+              May 2027
+            </button>
+          </div>
           <button
             onClick={() => setCurrentMonth(addMonths(currentMonth, 1))}
             className="btn-ghost py-1 px-2"
@@ -189,6 +199,7 @@ export default function GroupCalendar({
             const dayAvail = getMembersForDate(dateStr)
             const isSelected = selectedDate === dateStr
             const todayDay = isToday(day)
+            const isTargetDate = dateStr === TARGET_TRIP_DATE
 
             return (
               <div key={dateStr} className="relative">
@@ -197,6 +208,7 @@ export default function GroupCalendar({
                   className={cn(
                     'w-full aspect-square rounded-lg flex flex-col items-center justify-start pt-1 transition-all text-xs relative overflow-hidden',
                     isSelected ? 'ring-2 ring-stone-900 ring-offset-1' : '',
+                    !isSelected && isTargetDate ? 'ring-1 ring-stone-400 bg-stone-50' : '',
                     todayDay ? 'font-bold' : '',
                     myPref
                       ? 'opacity-100'
@@ -212,15 +224,20 @@ export default function GroupCalendar({
                 >
                   <span className={cn(
                     'text-xs',
-                    todayDay ? 'text-stone-900 font-semibold' : 'text-stone-600'
+                    todayDay || isTargetDate ? 'text-stone-900 font-semibold' : 'text-stone-600'
                   )}>
                     {format(day, 'd')}
                   </span>
+                  {isTargetDate && (
+                    <span className="text-[9px] uppercase tracking-wider text-stone-500 leading-none mt-0.5">
+                      Bali
+                    </span>
+                  )}
 
-                  {/* Member colour bars */}
+                  {/* Member colour dots (supports all 10+ members) */}
                   {dayAvail.length > 0 && (
                     <div className="flex gap-px mt-1 flex-wrap justify-center px-0.5">
-                      {dayAvail.slice(0, 6).map((a) => {
+                      {dayAvail.slice(0, 12).map((a) => {
                         const member = members.find((m) => m.id === a.member_id)
                         if (!member) return null
                         return (

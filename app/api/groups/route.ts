@@ -34,7 +34,7 @@ export async function POST(req: NextRequest) {
   if (!user) return NextResponse.json({ error: 'Unauthorised' }, { status: 401 })
   const userId = user.id
 
-  const { name, adminFirstName, adminEmail } = await req.json()
+  const { name, adminFirstName, adminEmail, colour } = await req.json()
   if (!name?.trim() || !adminFirstName?.trim()) {
     return NextResponse.json({ error: 'Name and first name required' }, { status: 400 })
   }
@@ -51,12 +51,14 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Failed to create group' }, { status: 500 })
   }
 
+  const normalizedEmail = (adminEmail || user.email || '').trim().toLowerCase()
+
   const { error: memberError } = await db.from('group_members').insert({
     group_id: group.id,
     user_id: userId,
     first_name: adminFirstName.trim(),
-    email: adminEmail ?? '',
-    colour: MEMBER_COLOURS[0].value,
+    email: normalizedEmail,
+    colour: colour || MEMBER_COLOURS[0].value,
     role: 'admin',
   })
 

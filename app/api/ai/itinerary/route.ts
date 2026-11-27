@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { generateItinerary, calculateCost } from '@/lib/anthropic'
 
+export const maxDuration = 60
+
 export async function POST(req: NextRequest) {
   const authClient = createClient()
   const { data: { user } } = await authClient.auth.getUser()
@@ -33,7 +35,7 @@ export async function POST(req: NextRequest) {
   try {
     const { content, inputTokens, outputTokens } = await generateItinerary(
       prompt,
-      groupSize ?? 9
+      groupSize ?? 10
     )
 
     // Track usage

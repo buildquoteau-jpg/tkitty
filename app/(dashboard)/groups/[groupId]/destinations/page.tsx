@@ -108,7 +108,7 @@ export default function DestinationsPage({ params }: { params: { groupId: string
               type="text"
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
-              placeholder="e.g. Portugal 2027"
+              placeholder="e.g. Girls Bali Trip 2027"
               className="input-base"
               required
               autoFocus
@@ -120,7 +120,7 @@ export default function DestinationsPage({ params }: { params: { groupId: string
               type="text"
               value={newDest}
               onChange={(e) => setNewDest(e.target.value)}
-              placeholder="e.g. Lisbon, Porto, Algarve"
+              placeholder="e.g. Bali — Ubud, Seminyak, Uluwatu"
               className="input-base"
             />
           </div>
@@ -130,7 +130,7 @@ export default function DestinationsPage({ params }: { params: { groupId: string
               type="text"
               value={newDate}
               onChange={(e) => setNewDate(e.target.value)}
-              placeholder="e.g. May 2027"
+              placeholder="e.g. 13 May 2027"
               className="input-base"
             />
           </div>

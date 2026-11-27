@@ -20,6 +20,15 @@ export async function GET(_req: NextRequest, { params }: Params) {
 
   if (!membership) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
+  const { data: thread } = await supabase
+    .from('message_threads')
+    .select('id')
+    .eq('id', params.threadId)
+    .eq('group_id', params.groupId)
+    .maybeSingle()
+
+  if (!thread) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+
   const { data: posts } = await supabase
     .from('message_posts')
     .select('*')
@@ -45,6 +54,15 @@ export async function POST(req: NextRequest, { params }: Params) {
     .single()
 
   if (!membership) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+
+  const { data: thread } = await supabase
+    .from('message_threads')
+    .select('id')
+    .eq('id', params.threadId)
+    .eq('group_id', params.groupId)
+    .maybeSingle()
+
+  if (!thread) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
   const { content } = await req.json()
   if (!content?.trim()) return NextResponse.json({ error: 'Content required' }, { status: 400 })

@@ -1,11 +1,16 @@
-import { createServerClient } from '@supabase/ssr'
+import { createServerClient, type CookieOptions } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { NextRequest, NextResponse } from 'next/server'
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url)
   const code = searchParams.get('code')
-  const next = searchParams.get('next') ? decodeURIComponent(searchParams.get('next')!) : '/groups'
+  const rawNext = searchParams.get('next')
+  const decodedNext = rawNext ? decodeURIComponent(rawNext) : '/groups'
+  const next =
+    decodedNext.startsWith('/') && !decodedNext.startsWith('//')
+      ? decodedNext
+      : '/groups'
 
   if (code) {
     const cookieStore = cookies()
@@ -14,12 +19,17 @@ export async function GET(req: NextRequest) {
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
       {
         cookies: {
-          get: (name) => cookieStore.get(name)?.value,
-          set: (name, value, options) => {
-            try { cookieStore.set({ name, value, ...options }) } catch {}
+          getAll() {
+            return cookieStore.getAll()
           },
-          remove: (name, options) => {
-            try { cookieStore.set({ name, value: '', ...options }) } catch {}
+          setAll(cookiesToSet: Array<{ name: string; value: string; options?: CookieOptions }>) {
+            try {
+              cookiesToSet.forEach(({ name, value, options }) => {
+                cookieStore.set(name, value, options)
+              })
+            } catch {
+              // Ignore cookie mutation errors
+            }
           },
         },
       }

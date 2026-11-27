@@ -9,7 +9,10 @@ type Props = {
 export default function CostSummary({ costEstimate, currentSavings }: Props) {
   const shortfall = Math.max(0, costEstimate.total - currentSavings)
   const perPersonRequired = costEstimate.groupSize > 0 ? shortfall / costEstimate.groupSize : 0
-  const fundingPercentage = Math.min(100, Math.round((currentSavings / costEstimate.total) * 100))
+  const fundingPercentage =
+    costEstimate.total > 0
+      ? Math.min(100, Math.round((currentSavings / costEstimate.total) * 100))
+      : 0
 
   return (
     <div className="card-padded space-y-6">

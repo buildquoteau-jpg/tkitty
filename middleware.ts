@@ -1,41 +1,64 @@
-import { createServerClient } from '@supabase/ssr'
+import { createServerClient, type CookieOptions } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 
-const PUBLIC_PATHS = ['/sign-in', '/sign-up', '/auth/callback']
+const PUBLIC_PATHS = ['/sign-in', '/sign-up', '/auth/callback', '/invite']
 
 export async function middleware(req: NextRequest) {
-  let response = NextResponse.next({ request: { headers: req.headers } })
+  let response = NextResponse.next({
+    request: {
+      headers: req.headers,
+    },
+  })
 
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
       cookies: {
-        get: (name) => req.cookies.get(name)?.value,
-        set: (name, value, options) => {
-          req.cookies.set({ name, value, ...options })
-          response = NextResponse.next({ request: { headers: req.headers } })
-          response.cookies.set({ name, value, ...options })
+        getAll() {
+          return req.cookies.getAll()
         },
-        remove: (name, options) => {
-          req.cookies.set({ name, value: '', ...options })
-          response = NextResponse.next({ request: { headers: req.headers } })
-          response.cookies.set({ name, value: '', ...options })
+        setAll(cookiesToSet: Array<{ name: string; value: string; options?: CookieOptions }>) {
+          cookiesToSet.forEach(({ name, value }) => req.cookies.set(name, value))
+          response = NextResponse.next({
+            request: {
+              headers: req.headers,
+            },
+          })
+          cookiesToSet.forEach(({ name, value, options }) =>
+            response.cookies.set(name, value, options)
+          )
         },
       },
     }
   )
 
-  const { data: { user } } = await supabase.auth.getUser()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+
   const path = req.nextUrl.pathname
+
+  // Let API routes handle their own auth and return JSON status codes
+  if (path.startsWith('/api/')) {
+    return response
+  }
+
   const isPublic = PUBLIC_PATHS.some((p) => path.startsWith(p)) || path === '/'
 
   if (!user && !isPublic) {
-    return NextResponse.redirect(new URL('/sign-in', req.url))
+    const signInUrl = new URL('/sign-in', req.url)
+    signInUrl.searchParams.set('redirect', path)
+    return NextResponse.redirect(signInUrl)
   }
 
   if (user && (path === '/sign-in' || path === '/sign-up')) {
-    return NextResponse.redirect(new URL('/groups', req.url))
+    const redirectParam = req.nextUrl.searchParams.get('redirect')
+    const target =
+      redirectParam && redirectParam.startsWith('/') && !redirectParam.startsWith('//')
+        ? redirectParam
+        : '/groups'
+    return NextResponse.redirect(new URL(target, req.url))
   }
 
   return response

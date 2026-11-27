@@ -1,14 +1,18 @@
 'use client'
 
-import { useState } from 'react'
+import { Suspense, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 
-export default function SignUpPage() {
+function SignUpForm() {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const redirect = searchParams.get('redirect') ?? '/groups'
+  const rawRedirect = searchParams.get('redirect')
+  const redirect =
+    rawRedirect && rawRedirect.startsWith('/') && !rawRedirect.startsWith('//')
+      ? rawRedirect
+      : '/groups'
   const [firstName, setFirstName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -22,7 +26,7 @@ export default function SignUpPage() {
     setError('')
 
     const supabase = createClient()
-    const { error } = await supabase.auth.signUp({
+    const { data, error } = await supabase.auth.signUp({
       email,
       password,
       options: {
@@ -34,17 +38,26 @@ export default function SignUpPage() {
     if (error) {
       setError(error.message)
       setLoading(false)
+    } else if (data.session) {
+      // Email confirmation disabled — user is signed in immediately
+      router.push(redirect)
+      router.refresh()
     } else {
       setMessage('Check your email to confirm your account, then sign in.')
       setLoading(false)
     }
   }
 
+  const signInHref =
+    redirect !== '/groups'
+      ? `/sign-in?redirect=${encodeURIComponent(redirect)}`
+      : '/sign-in'
+
   return (
     <div className="min-h-screen bg-stone-50 flex">
       <div className="hidden lg:block lg:w-1/2 relative overflow-hidden">
         <img
-          src="https://images.unsplash.com/photo-1533681904393-3d35bb09e3e0?w=1400&auto=format&fit=crop&q=80"
+          src="https://images.unsplash.com/photo-1537996194471-e657df975ab4?w=1400&auto=format&fit=crop&q=80"
           alt="Travel destination"
           className="absolute inset-0 w-full h-full object-cover"
         />
@@ -71,7 +84,7 @@ export default function SignUpPage() {
               <p className="text-sm text-stone-700 bg-stone-50 border border-stone-200 rounded-xl px-4 py-4 leading-relaxed">
                 {message}
               </p>
-              <Link href="/sign-in" className="btn-primary w-full inline-block text-center">
+              <Link href={signInHref} className="btn-primary w-full inline-block text-center">
                 Back to Sign In
               </Link>
             </div>
@@ -125,12 +138,26 @@ export default function SignUpPage() {
 
           <p className="mt-6 text-center text-sm text-stone-500">
             Already have an account?{' '}
-            <Link href="/sign-in" className="text-stone-900 hover:underline">
+            <Link href={signInHref} className="text-stone-900 hover:underline">
               Sign in
             </Link>
           </p>
         </div>
       </div>
     </div>
+  )
+}
+
+export default function SignUpPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-stone-50 flex items-center justify-center">
+          <p className="text-sm text-stone-400">Loading…</p>
+        </div>
+      }
+    >
+      <SignUpForm />
+    </Suspense>
   )
 }
